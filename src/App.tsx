@@ -1,13 +1,12 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
-  Home, Compass, Users, MessageCircle, MapPin, Bell, Search, Plus,
-  Heart, MessageSquare, Bookmark, MoreHorizontal, GraduationCap,
-  CalendarDays, ArrowUpRight, Sparkles, Menu, X, ChevronRight
+  Home, Compass, Users, MessageCircle, MapPin, Plus, Heart, Bookmark,
+  GraduationCap, CalendarDays, Sparkles, Menu, ChevronRight, LogOut
 } from 'lucide-react'
+import Auth, { AuthLayout } from './Auth'
+import { api, ApiError, type Post, type User } from './api'
 
-type NavItem = { label: string; icon: typeof Home }
-
-const navItems: NavItem[] = [
+const navItems = [
   { label: 'Home', icon: Home },
   { label: 'Discover', icon: Compass },
   { label: 'Friends', icon: Users },
@@ -15,78 +14,104 @@ const navItems: NavItem[] = [
   { label: 'Places', icon: MapPin },
 ]
 
-const suggestions = [
-  { name: 'Aruzhan S.', detail: '2nd year · Computer Science', initials: 'AS', color: 'rose' },
-  { name: 'Dias K.', detail: '3rd year · Information Systems', initials: 'DK', color: 'sand' },
-  { name: 'Madina R.', detail: '1st year · Cybersecurity', initials: 'MR', color: 'lavender' },
-]
-
-const posts = [
-  {
-    author: 'Aigerim Tulegen',
-    meta: '2nd year · Information Systems · 2h ago',
-    initials: 'AT',
-    color: 'rose',
-    text: 'Anyone working on a project for the upcoming hackathon? Looking for 1–2 teammates who are into UI/UX and frontend development. Let’s build something cool together! ✨',
-    likes: 24,
-    comments: 8,
-    tag: 'Looking for teammates',
-  },
-  {
-    author: 'Nursultan B.',
-    meta: '3rd year · Software Engineering · 5h ago',
-    initials: 'NB',
-    color: 'sand',
-    text: 'Found a really cozy spot to study near campus. Good coffee, quiet atmosphere and plenty of sockets. Sharing it here in case someone needs a new study place ☕',
-    likes: 17,
-    comments: 4,
-    tag: 'Campus life',
-  },
-]
-
-function Avatar({ initials, color = 'rose', small = false }: { initials: string; color?: string; small?: boolean }) {
-  return <div className={`avatar avatar-${color} ${small ? 'avatar-small' : ''}`}>{initials}</div>
+function Avatar({ name, small = false }: { name: string; small?: boolean }) {
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(part => [...part][0]).join('').toUpperCase()
+  return <div className={`avatar ${small ? 'avatar-small' : ''}`} aria-hidden="true">{initials}</div>
 }
 
 export default function App() {
-  const [active, setActive] = useState('Home')
-  const [liked, setLiked] = useState<number[]>([])
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const [user, setUser] = useState<User | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
-  const handleNav = (label: string) => {
+  const loadSession = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const result = await api<{ user: User }>('/me')
+      setUser(result.user)
+    } catch (problem) {
+      if (!(problem instanceof ApiError) || problem.status !== 401) {
+        setError(problem instanceof Error ? problem.message : 'Please try again.')
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { void loadSession() }, [loadSession])
+
+  if (loading) return <AuthLayout><p role="status">Loading UniMate…</p></AuthLayout>
+  if (error) return (
+    <AuthLayout>
+      <p className="form-error" role="alert">{error}</p>
+      <button className="primary-button" onClick={() => void loadSession()}>Try again</button>
+    </AuthLayout>
+  )
+  if (!user) return <Auth onSignIn={setUser} />
+  return <Dashboard key={user.id} user={user} onUserChange={setUser} />
+}
+
+function Dashboard({ user, onUserChange }: { user: User; onUserChange: (user: User | null) => void }) {
+  const [active, setActive] = useState('Home')
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [logoutPending, setLogoutPending] = useState(false)
+  const [error, setError] = useState('')
+
+  const handleError = useCallback((problem: unknown) => {
+    if (problem instanceof ApiError && problem.status === 401) {
+      onUserChange(null)
+    } else {
+      setError(problem instanceof Error ? problem.message : 'Please try again.')
+    }
+  }, [onUserChange])
+
+  function navigate(label: string) {
     setActive(label)
     setMobileOpen(false)
+    setError('')
+  }
+
+  async function logout() {
+    setLogoutPending(true)
+    setError('')
+    try {
+      await api('/auth/logout', 'POST')
+      onUserChange(null)
+    } catch (problem) {
+      handleError(problem)
+      setLogoutPending(false)
+    }
   }
 
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>
-        <a className="brand" href="#" onClick={() => handleNav('Home')}>
+        <a className="brand" href="#" onClick={() => navigate('Home')}>
           <span className="brand-mark">U</span>
           <span className="brand-name">UniMate<span>.</span><small>IITU COMMUNITY</small></span>
         </a>
         <div className="sidebar-label">MENU</div>
-        <nav className="main-nav">
+        <nav className="main-nav" aria-label="Main menu">
           {navItems.map(({ label, icon: Icon }) => (
-            <button key={label} className={`nav-link ${active === label ? 'active' : ''}`} onClick={() => handleNav(label)}>
+            <button key={label} className={`nav-link ${active === label ? 'active' : ''}`} onClick={() => navigate(label)}>
               <Icon size={19} strokeWidth={1.8} /><span>{label}</span>
-              {label === 'Messages' && <i className="nav-dot" />}
             </button>
           ))}
         </nav>
         <div className="sidebar-divider" />
         <div className="sidebar-label">YOUR SPACE</div>
-        <button className={`nav-link ${active === 'Saved' ? 'active' : ''}`} onClick={() => handleNav('Saved')}><Bookmark size={19} /><span>Saved posts</span></button>
-        <button className={`nav-link ${active === 'Events' ? 'active' : ''}`} onClick={() => handleNav('Events')}><CalendarDays size={19} /><span>Events</span></button>
+        <button className="nav-link" onClick={() => navigate('Saved posts')}><Bookmark size={19} /><span>Saved posts</span></button>
+        <button className="nav-link" onClick={() => navigate('Events')}><CalendarDays size={19} /><span>Events</span></button>
         <div className="sidebar-bottom">
           <div className="campus-card">
             <div className="campus-icon"><GraduationCap size={20} /></div>
             <strong>One campus.<br />Many connections.</strong>
             <span>Your IITU community starts here.</span>
           </div>
-          <button className="profile-mini" onClick={() => handleNav('Profile')}>
-            <Avatar initials="AU" small />
-            <span><strong>Your profile</strong><small>Complete your profile</small></span>
+          <button className="profile-mini" onClick={() => navigate('Profile')}>
+            <Avatar name={user.name} small />
+            <span><strong>{user.name}</strong><small>Your profile</small></span>
             <ChevronRight size={16} />
           </button>
         </div>
@@ -99,72 +124,185 @@ export default function App() {
           <button className="mobile-menu" aria-label="Open menu" onClick={() => setMobileOpen(true)}><Menu size={22} /></button>
           <div className="breadcrumb">IITU Community <span>/</span> <strong>{active}</strong></div>
           <div className="topbar-actions">
-            <label className="search-box"><Search size={17} /><input placeholder="Search UniMate..." /><kbd>⌘ K</kbd></label>
-            <button className="icon-button notification-button" aria-label="Notifications"><Bell size={19} /><i /></button>
-            <Avatar initials="AU" small />
+            <button className="icon-button" aria-label="Sign out" title="Sign out" disabled={logoutPending} onClick={() => void logout()}><LogOut size={19} /></button>
+            <button className="avatar-button" aria-label="Open profile" onClick={() => navigate('Profile')}><Avatar name={user.name} small /></button>
           </div>
         </header>
 
         <div className="page-content">
-          <section className="welcome-row">
-            <div>
-              <div className="eyebrow"><Sparkles size={14} /> YOUR CAMPUS COMMUNITY</div>
-              <h1>Good afternoon<span>,</span><br />let’s connect.</h1>
-              <p>Meet your people, share ideas, and make campus life better.</p>
-            </div>
-            <div className="welcome-art" aria-hidden="true">
-              <div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" />
-              <div className="art-circle"><Users size={43} strokeWidth={1.3} /></div>
-              <span className="art-spark spark-one">✦</span><span className="art-spark spark-two">✳</span>
-              <span className="art-pill">IITU · ALMATY</span>
-            </div>
-          </section>
-
-          <section className="stats-grid">
-            <div className="stat-card"><span className="stat-icon burgundy"><Users size={18} /></span><div><strong>1,240+</strong><small>Students connected</small></div><span className="stat-trend">Community</span></div>
-            <div className="stat-card"><span className="stat-icon peach"><MessageCircle size={18} /></span><div><strong>86</strong><small>New conversations</small></div><span className="stat-trend">This week</span></div>
-            <div className="stat-card"><span className="stat-icon green"><MapPin size={18} /></span><div><strong>32</strong><small>Campus places</small></div><span className="stat-trend">To explore</span></div>
-          </section>
-
-          <div className="content-grid">
-            <section className="feed-column">
-              <div className="section-heading"><div><h2>Your campus feed</h2><p>See what’s happening around IITU</p></div><button className="text-button">View all <ArrowUpRight size={15} /></button></div>
-              <div className="composer">
-                <Avatar initials="AU" />
-                <button className="composer-input" onClick={() => alert('Post creation will be connected in the next development step.')}>Share something with your community...</button>
-                <button className="composer-add" aria-label="Create post" onClick={() => alert('Post creation will be connected in the next development step.')}><Plus size={19} /></button>
-              </div>
-              <div className="feed-tabs"><button className="selected">For you</button><button>Following</button><span>Latest updates</span></div>
-              {posts.map((post, index) => (
-                <article className="post-card" key={post.author}>
-                  <div className="post-header"><Avatar initials={post.initials} color={post.color} /><div className="post-author"><strong>{post.author}</strong><span>{post.meta}</span></div><button className="more-button" aria-label="More options"><MoreHorizontal size={20} /></button></div>
-                  <p className="post-text">{post.text}</p>
-                  <div className="post-tag">{post.tag}</div>
-                  <div className="post-footer"><button className={liked.includes(index) ? 'liked' : ''} onClick={() => setLiked(current => current.includes(index) ? current.filter(i => i !== index) : [...current, index])}><Heart size={17} fill={liked.includes(index) ? 'currentColor' : 'none'} />{post.likes + (liked.includes(index) ? 1 : 0)}</button><button><MessageSquare size={17} />{post.comments} comments</button><button className="share-action"><ArrowUpRight size={17} />Share</button></div>
-                </article>
-              ))}
+          {error && <p className="form-error" role="alert">{error}</p>}
+          {active === 'Home' && <Feed user={user} onError={handleError} clearError={() => setError('')} />}
+          {active === 'Profile' && <Profile user={user} onSave={onUserChange} onError={handleError} clearError={() => setError('')} />}
+          {active !== 'Home' && active !== 'Profile' && (
+            <section className="side-card workspace-card">
+              <h1>{active}</h1>
+              <p>This section is in development.</p>
+              <button className="quiet-button" onClick={() => navigate('Home')}>Back to campus feed</button>
             </section>
-
-            <aside className="right-column">
-              <section className="side-card">
-                <div className="side-card-heading"><div><h3>People you may know</h3><p>Meet fellow IITU students</p></div><button aria-label="See more"><ArrowUpRight size={17} /></button></div>
-                <div className="suggestion-list">
-                  {suggestions.map(person => <div className="suggestion" key={person.name}><Avatar initials={person.initials} color={person.color} small /><div className="suggestion-info"><strong>{person.name}</strong><span>{person.detail}</span></div><button className="add-friend" aria-label={`Add ${person.name}`} onClick={(e) => { e.currentTarget.textContent = 'Sent'; e.currentTarget.classList.add('sent') }}><Plus size={16} /></button></div>)}
-                </div>
-                <button className="full-link" onClick={() => handleNav('Discover')}>Discover more students <ChevronRight size={16} /></button>
-              </section>
-              <section className="side-card places-card">
-                <div className="side-card-heading"><div><h3>Near your campus</h3><p>Places worth checking out</p></div><MapPin size={18} className="muted-icon" /></div>
-                <div className="place-preview"><div className="place-visual coffee-visual"><span>☕</span></div><div><strong>Campus Coffee Spot</strong><span>📍 Near IITU · Coffee shop</span><small>Study-friendly atmosphere</small></div></div>
-                <div className="place-preview"><div className="place-visual food-visual"><span>🥐</span></div><div><strong>Student Corner</strong><span>📍 5 min walk · Cafe</span><small>Quick bites & good prices</small></div></div>
-                <button className="full-link" onClick={() => handleNav('Places')}>Explore campus places <ChevronRight size={16} /></button>
-              </section>
-              <div className="community-note"><div className="note-icon"><Sparkles size={17} /></div><div><strong>A community made for IITU</strong><p>Connect with verified students and make the most of your university years.</p></div></div>
-            </aside>
-          </div>
-          <footer className="page-footer"><span>© 2026 UniMate · Made for IITU students</span><span>Privacy · Community guidelines · About</span></footer>
+          )}
+          <footer className="page-footer"><span>© 2026 UniMate · Made for IITU students</span></footer>
         </div>
       </main>
     </div>
+  )
+}
+
+function Profile({ user, onSave, onError, clearError }: {
+  user: User
+  onSave: (user: User) => void
+  onError: (problem: unknown) => void
+  clearError: () => void
+}) {
+  const [name, setName] = useState(user.name)
+  const [pending, setPending] = useState(false)
+  const [saved, setSaved] = useState(false)
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSaved(false)
+    clearError()
+    setPending(true)
+    try {
+      const result = await api<{ user: User }>('/me', 'PATCH', { name })
+      setName(result.user.name)
+      onSave(result.user)
+      setSaved(true)
+    } catch (problem) {
+      onError(problem)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <section className="side-card workspace-card">
+      <h1>Your profile</h1>
+      <form className="account-form" onSubmit={save}>
+        <label>Verified email<input type="email" value={user.email} readOnly /></label>
+        <label>Full name
+          <input autoComplete="name" minLength={2} maxLength={80} value={name}
+            onChange={event => { setName(event.target.value); setSaved(false) }} required />
+        </label>
+        <button className="primary-button" disabled={pending || name.trim() === user.name}>{pending ? 'Saving…' : 'Save profile'}</button>
+        {saved && <p role="status">Profile saved.</p>}
+      </form>
+    </section>
+  )
+}
+
+function Feed({ user, onError, clearError }: {
+  user: User
+  onError: (problem: unknown) => void
+  clearError: () => void
+}) {
+  const [posts, setPosts] = useState<Post[]>([])
+  const [memberCount, setMemberCount] = useState<number | null>(null)
+  const [feedState, setFeedState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [body, setBody] = useState('')
+  const [posting, setPosting] = useState(false)
+  const [liking, setLiking] = useState<number[]>([])
+
+  const loadFeed = useCallback(async () => {
+    setFeedState('loading')
+    try {
+      const result = await api<{ posts: Post[]; memberCount: number }>('/feed')
+      setPosts(result.posts)
+      setMemberCount(result.memberCount)
+      setFeedState('ready')
+    } catch (problem) {
+      onError(problem)
+      setFeedState('error')
+    }
+  }, [onError])
+
+  useEffect(() => { void loadFeed() }, [loadFeed])
+
+  async function publish(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setPosting(true)
+    clearError()
+    try {
+      const { post } = await api<{ post: Post }>('/posts', 'POST', { body })
+      setPosts(current => [post, ...current].slice(0, 50))
+      setBody('')
+    } catch (problem) {
+      onError(problem)
+    } finally {
+      setPosting(false)
+    }
+  }
+
+  async function toggleLike(post: Post) {
+    setLiking(current => [...current, post.id])
+    clearError()
+    try {
+      const result = await api<{ post: Post }>(`/posts/${post.id}/like`, 'PUT', { liked: !post.liked })
+      setPosts(current => current.map(item => item.id === post.id ? result.post : item))
+    } catch (problem) {
+      onError(problem)
+    } finally {
+      setLiking(current => current.filter(id => id !== post.id))
+    }
+  }
+
+  return (
+    <>
+      <section className="welcome-row">
+        <div>
+          <div className="eyebrow"><Sparkles size={14} /> YOUR CAMPUS COMMUNITY</div>
+          <h1>Hi, {user.name.split(/\s+/)[0]}<span>.</span><br />Let’s connect.</h1>
+          <p>Meet your people, share ideas, and make campus life better.</p>
+        </div>
+        <div className="welcome-art" aria-hidden="true">
+          <div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" />
+          <div className="art-circle"><Users size={43} strokeWidth={1.3} /></div>
+          <span className="art-spark spark-one">✦</span><span className="art-spark spark-two">✳</span>
+          <span className="art-pill">IITU · ALMATY</span>
+        </div>
+      </section>
+
+      <div className="content-grid">
+        <section className="feed-column">
+          <div className="section-heading">
+            <div><h2>Your campus feed</h2><p>See what’s happening around IITU</p></div>
+          </div>
+          <form className="composer" onSubmit={publish}>
+            <Avatar name={user.name} />
+            <textarea className="composer-input" aria-label="Post text" placeholder="Share something with your community..."
+              value={body} onChange={event => setBody(event.target.value)} maxLength={2000} required />
+            <button className="composer-add" aria-label="Publish post" disabled={!body.trim() || posting || feedState !== 'ready'}><Plus size={19} /></button>
+          </form>
+          {feedState === 'loading' && <p role="status">Loading campus feed…</p>}
+          {feedState === 'error' && <button className="quiet-button" onClick={() => { clearError(); void loadFeed() }}>Reload feed</button>}
+          {feedState === 'ready' && posts.length === 0 && <p className="side-card">There are no posts yet. Start the conversation.</p>}
+          {posts.map(post => (
+            <article className="post-card" key={post.id}>
+              <div className="post-header">
+                <Avatar name={post.author} />
+                <div className="post-author">
+                  <strong>{post.author}</strong>
+                  <time dateTime={new Date(post.createdAt).toISOString()}>{new Date(post.createdAt).toLocaleString()}</time>
+                </div>
+              </div>
+              <p className="post-text">{post.body}</p>
+              <div className="post-footer">
+                <button className={post.liked ? 'liked' : ''} aria-pressed={post.liked} aria-label={`Like post, ${post.likes} likes`}
+                  disabled={liking.includes(post.id)} onClick={() => void toggleLike(post)}>
+                  <Heart size={17} fill={post.liked ? 'currentColor' : 'none'} />{post.likes}
+                </button>
+              </div>
+            </article>
+          ))}
+        </section>
+        <aside className="right-column">
+          {memberCount !== null && (
+            <div className="stat-card">
+              <span className="stat-icon burgundy"><Users size={18} /></span>
+              <div><strong>{memberCount.toLocaleString()}</strong><small>Verified members</small></div>
+            </div>
+          )}
+        </aside>
+      </div>
+    </>
   )
 }
