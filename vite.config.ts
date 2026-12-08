@@ -5,6 +5,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', 'PORT')
   const proxy = { '/api': `http://127.0.0.1:${process.env.PORT || env.PORT || 3001}` }
   return {
+    base: '/UniMate/',
     plugins: [react()],
     build: { target: ['es2020', 'chrome87', 'edge88', 'firefox78', 'safari14'] },
     server: { proxy },
