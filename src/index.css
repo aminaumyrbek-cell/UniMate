@@ -95,3 +95,5 @@ textarea.composer-input {
 }
 .post-author time { font-size: 10px; color: #706b73; }
 .post-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.demo-notice{margin:16px 0;padding:12px 14px;border:1px solid #f0dce0;border-radius:9px;background:#fff8f9;color:#79545b;font-size:12px;line-height:1.55}
