@@ -133,7 +133,8 @@ function Dashboard({ user, onUserChange }: { user: User; onUserChange: (user: Us
           {error && <p className="form-error" role="alert">{error}</p>}
           {active === 'Home' && <Feed user={user} onError={handleError} clearError={() => setError('')} />}
           {active === 'Profile' && <Profile user={user} onSave={onUserChange} onError={handleError} clearError={() => setError('')} />}
-          {active !== 'Home' && active !== 'Profile' && (
+          {active === 'Places' && <Places />}
+          {active !== 'Home' && active !== 'Profile' && active !== 'Places' && (
             <section className="side-card workspace-card">
               <h1>{active}</h1>
               <p>This section is in development.</p>
@@ -304,5 +305,65 @@ function Feed({ user, onError, clearError }: {
         </aside>
       </div>
     </>
+  )
+}
+
+
+type CampusPlace = {
+  name: string
+  category: string
+  address: string
+  description: string
+  detail: string
+  mapUrl: string
+}
+
+const campusPlaces: CampusPlace[] = [
+  {
+    name: 'Qaganat',
+    category: 'Столовая · домашняя еда',
+    address: 'ул. Манаса, 3А, Алматы',
+    description: 'Формат столовой с готовыми блюдами и выпечкой. Подходит для быстрого обеда между парами.',
+    detail: 'По опубликованной карточке заведения работает круглосуточно; часы лучше перепроверить перед визитом.',
+    mapUrl: 'https://yandex.com/maps/?text=Qaganat%20Manas%203a%20Almaty',
+  },
+  {
+    name: 'Столовая на Манаса, 57',
+    category: 'Столовая · кафе',
+    address: 'ул. Манаса, 57, цокольный этаж, Алматы',
+    description: 'Небольшая столовая рядом с университетским районом. В отзывах отмечают большие порции и доступную еду.',
+    detail: 'Перед посещением проверь актуальные часы и меню.',
+    mapUrl: 'https://yandex.com/maps/?text=Столовая%20Манаса%2057%20Алматы',
+  },
+  {
+    name: 'BookCafe',
+    category: 'Кофе · быстрый перекус',
+    address: 'IITU, ул. Манаса, 34/1, 1 этаж, Алматы',
+    description: 'Кофе с собой прямо в здании университета — удобно, если между занятиями мало времени.',
+    detail: 'Это кофейная точка, а не полноценная столовая.',
+    mapUrl: 'https://yandex.com/maps/?text=BookCafe%20IITU%20Almaty',
+  },
+]
+
+function Places() {
+  return (
+    <section className="workspace-card">
+      <div className="eyebrow"><MapPin size={14} /> NEAR IITU · ALMATY</div>
+      <h1>Places near campus</h1>
+      <p>Места, где можно перекусить или пообедать рядом с IITU. Информация для студенческого демо-каталога.</p>
+      <div className="places-grid">
+        {campusPlaces.map(place => (
+          <article className="side-card place-card" key={place.name}>
+            <div className="place-card-top"><span className="place-pin"><MapPin size={20} /></span><span className="place-category">{place.category}</span></div>
+            <h2>{place.name}</h2>
+            <p>{place.description}</p>
+            <div className="place-address">{place.address}</div>
+            <small>{place.detail}</small>
+            <a className="quiet-button place-map-link" href={place.mapUrl} target="_blank" rel="noreferrer">Open in map <ChevronRight size={15} /></a>
+          </article>
+        ))}
+      </div>
+      <p className="places-note">Это начальный список для демонстрации. Цены, меню и часы работы могут меняться; перед визитом проверяй их на карте или у заведения.</p>
+    </section>
   )
 }
